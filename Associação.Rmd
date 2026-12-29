@@ -1,0 +1,228 @@
+---
+title: "Associacao"
+author: "Joao Paulo"
+date: "2026-12-27"
+output: html_document
+---
+
+## R Markdown
+
+# 🛒 Análise de Regras de Associação (Market Basket Analysis) em R
+
+Este projeto aplica técnicas de **Mineração de Dados (Data Mining)** utilizando o algoritmo **Apriori** na linguagem R para identificar padrões de compra e associações entre produtos (análise de cesta de compras).
+
+## 🎯 Objetivo do Projeto
+Descobrir quais produtos costumam ser comprados juntos com maior frequência, calculando métricas fundamentais como **Suporte**, **Confiança** e **Lift** para apoiar decisões de recomendação, layout de loja e promoções cruzadas (*cross-selling*).
+
+## 🛠️ Tecnologias e Pacotes Utilizados
+* **Linguagem:** R / R Markdown
+* **Manipulação de Dados:** `dplyr`, `data.table`, `readxl`
+* **Mineração de Regras:** `arules`
+* **Visualização de Dados:** `ggplot2`, `ggrepel`, `arulesViz`
+
+## 📂 Estrutura da Análise
+O código está dividido nas seguintes etapas:
+
+1. **Preparação do Ambiente:** Carregamento dos pacotes necessários.
+
+2. **Leitura e Exploração (Formato Basket):** Importação de transações agrupadas e análise estatística inicial.
+
+3. **Mineração de Regras (Apriori):** Geração de regras de associação e filtragem por produtos específicos (ex: cerveja e fraldas).
+
+4. **Análise de Frequência:** Identificação e visualização gráfica dos 10 itens mais vendidos.
+
+5. **Ajuste de Parâmetros e Visualização Customizada:** Flexibilização de suporte/confiança e criação de gráficos de dispersão com `ggplot2`.
+
+6. **Análise por Lift e Gráficos Interativos:** Ordenação pelo poder de associação (`lift`) e visualização em grafos e matrizes (`arulesViz`).
+
+7. **Importação de Outros Formatos:** Exemplos práticos de leitura de bases no formato tabular (`single` em CSV) e planilhas Excel (`.xlsx`).
+
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r}
+library(dplyr)       # Para manipular dados 
+library(ggplot2)     # Para graficos
+library(ggrepel)     # Para evitar a sobreposição de textos e rótulos em gráficos 
+library(arules)      # Para regras de associacao
+library(arulesViz)   # Para app visual de regras de associacao
+library(readxl)      # Para ler arquivos em excel
+library(data.table)  # Para manipular dados, mais eficiente do que dplyr
+
+```
+
+
+```{r}
+transacoes = read.transactions('transacoes1.csv', sep = ';', rm.duplicates = TRUE)
+
+summary(transacoes)
+transacoes
+class(transacoes)
+
+```
+
+```{r}
+regras = apriori(data = transacoes, 
+                 parameter = list(support = 0.05, confidence = 0.70))
+```
+
+```{r}
+ordem <- sort(regras, by="support", decreasing=TRUE)
+inspect(ordem)
+
+rec.cerv <- apriori(data=transacoes, parameter=list (supp=0.1,conf = 0.3,minlen=2), 
+                       appearance = list(default="rhs",lhs="cerveja"), 
+                       control = list (verbose=F))
+ordem <- sort(rec.cerv, by="confidence", decreasing=TRUE) # 'high-confidence' rules.
+inspect(head(ordem))
+inspect(ordem)
+
+
+rec.fraldas <- apriori(data=transacoes, parameter=list (supp=0.1,conf = 0.3,minlen=2), 
+                     appearance = list(default="rhs",lhs="fraldas"), 
+                     control = list (verbose=F)) # quem comprou X tamb?m comprou...
+ordem <- sort(rec.fraldas, by="confidence", decreasing=TRUE) # 'high-confidence' rules.
+inspect(head(ordem))
+```
+
+```{r}
+freqs <- sort(itemFrequency(transacoes),decreasing = TRUE)
+freqs
+freqs <- as.data.frame(freqs)
+names(freqs)
+head(freqs)
+```
+
+```{r}
+nlinhas <- nrow(freqs)
+tops <- freqs[c(1:nlinhas),,drop=FALSE]
+tops$item <- row.names(tops)
+row.names(tops) <- 1:nlinhas
+tops
+```
+
+```{r}
+itemFrequencyPlot(transacoes, topN = 10)
+```
+
+```{r}
+regras = apriori(data = transacoes, parameter = 
+                   list(support = 0.2, confidence = 0.3))
+summary(regras)
+```
+
+```{r}
+rgr.s <- inspect(sort(regras, by = 'support'))
+rgr.s 
+rgr.sc <- inspect(sort(regras, by = c('support','confidence')))
+rgr.sc
+is.data.frame(rgr.sc)
+```
+
+```{r}
+names(rgr.sc) <- c("lhs","seta","rhs","suporte","confian?a","cobertura","lift","contagem")
+rgr.sc_df <- rgr.sc %>% select(-cobertura,-contagem) 
+names(rgr.sc_df)
+head(rgr.sc_df)
+
+```
+
+```{r}
+rgr.sc_df$regras <- paste(rgr.sc_df$lhs, rgr.sc_df$seta, rgr.sc_df$rhs, sep=' ')
+names(rgr.sc_df)
+head(rgr.sc_df)
+```
+
+```{r}
+rgr.sc_df$regras <- reorder(rgr.sc_df$regras,-rgr.sc_df$suporte)
+head(rgr.sc_df,20)
+
+#
+ggplot(rgr.sc_df, aes(suporte, `confian?a`)) + 
+  geom_point(aes(color = lift, size = lift))
+
+set.seed(56)
+ggplot(rgr.sc_df, aes(suporte, `confian?a`)) + 
+  geom_jitter(aes(color = lift, size = lift))
+#
+set.seed(56)
+ggplot(rgr.sc_df, aes(suporte, `confian?a`)) + 
+  geom_jitter(aes(color = lift, size = lift)) +
+     geom_label_repel(aes(label = regras),
+                   box.padding   = 0.35, 
+                   point.padding = 0.5,
+                   max.overlaps = 100,
+                   segment.color = 'grey50')
+
+```
+
+```{r}
+rgr.L <- inspect(sort(regras, by = 'lift'))
+
+names(rgr.L) <- c("lhs","seta","rhs","suporte","confian?a","cobertura","lift","contagem")
+rgr.L_df <- rgr.L %>% select(-cobertura,-contagem) 
+names(rgr.L_df)
+head(rgr.L_df)
+```
+
+```{r}
+plot(regras,engine = "html" )
+plot(regras,engine = "htmlwidget" )
+
+plot(regras, method = "matrix", engine = "htmlwidget") 
+plot(regras, method = "graph",  engine = "htmlwidget")
+plot(regras, method = "graph",  engine = "htmlwidget", limit = 20)
+plot(regras, method = "paracoord")
+```
+
+```{r}
+ruleExplorer(transacoes)
+```
+
+```{r}
+tr <- read.transactions("transacoes1_b.csv", format = "single", 
+                  sep = ";",header = TRUE, cols = c("Transacao", "Item"))
+tr
+```
+
+```{r}
+ruleExplorer(tr)
+```
+
+```{r}
+freq.tr <- sort(itemFrequency(tr),decreasing = TRUE)
+freq.tr
+head(freq.tr)
+```
+
+```{r}
+regr = apriori(data = tr, parameter = list(support = 0.1, confidence = 0.3))
+```
+
+```{r}
+insp <- inspect(sort(regr, by = c('support','confidence')))
+nlin <- 10
+insp[1:nlin,]
+```
+
+```{r}
+plot(regr, method = "graph",  engine = "htmlwidget", limit = 20)
+```
+
+```{r}
+tr.df <- read_excel("transacoes1_b.xlsx")
+is.data.frame(tr.df)
+str(tr.df)
+tr.df <- as.data.frame(tr.df)
+head(tr.df)
+```
+
+```{r}
+tr2 <- as(split(tr.df[,"Item"], tr.df[,"Transação"]), "transactions")
+summary(tr2)
+ruleExplorer(tr2)
+```
+
+
